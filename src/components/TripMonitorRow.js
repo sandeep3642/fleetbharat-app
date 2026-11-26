@@ -19,6 +19,7 @@ import { buildTripRouteCentersPath, buildTripRouteOverlays } from '../utils/trip
 import RouteTimeline from './RouteTimeline';
 import ManualStatusModal from './ManualStatusModal';
 import TripAdditionalDetailsModal from './TripAdditionalDetailsModal';
+import VerifyTripOtpModal from './VerifyTripOtpModal';
 
 export default function TripMonitorRow({ trip, isDark, accentColor, progressLabel, accountId, onRefresh }) {
     const [expanded, setExpanded] = useState(false);
@@ -28,6 +29,7 @@ export default function TripMonitorRow({ trip, isDark, accentColor, progressLabe
     const [historyPath, setHistoryPath] = useState([]);
     const [livePos, setLivePos] = useState(null);
     const [lockCmdLoading, setLockCmdLoading] = useState({});
+    const [otpAction, setOtpAction] = useState(null);
     const [manualModal, setManualModal] = useState(null);
     const [additionalDetailsOpen, setAdditionalDetailsOpen] = useState(false);
     const [mapFullscreen, setMapFullscreen] = useState(false);
@@ -239,14 +241,33 @@ export default function TripMonitorRow({ trip, isDark, accentColor, progressLabe
     }, [accountId, trip.tripCode, onRefresh]);
 
     const handleLockUnlock = (deviceNo, cmd) => {
-        if (trip.isPasswordProtected) {
-            Alert.alert(
-                'OTP Required',
-                'This trip requires OTP verification for lock/unlock. OTP flow not yet wired in this build.',
-            );
+        if (cmd === 'unlock') {
+            const sortedPoints = [...(detailTrip?.routePoints ?? [])]
+                .sort((a, b) => Number(a.sequence || 0) - Number(b.sequence || 0));
+            const endPoint = sortedPoints.find((point) => point.pointType === 'END')
+                ?? sortedPoints[sortedPoints.length - 1];
+            if (!String(endPoint?.actualEntryTime || '').trim()) {
+                Alert.alert('Cannot Unlock', 'Device is not in end Geofence');
+                return;
+            }
+        }
+
+        if (trip.isPasswordProtected || detailTrip?.isPasswordProtected) {
+            const tripId = Number(detailTrip?.tripId || trip.tripId || String(trip.tripCode || '').replace(/\D/g, '')) || 0;
+            if (!tripId || !Number(accountId)) {
+                Alert.alert('Error', 'Trip or account details are missing. Please refresh and try again.');
+                return;
+            }
+            setOtpAction({ deviceNo, cmd, tripId });
             return;
         }
         executeLockUnlock(deviceNo, cmd);
+    };
+
+    const handleOtpVerified = async () => {
+        if (!otpAction) return;
+        await executeLockUnlock(otpAction.deviceNo, otpAction.cmd);
+        setOtpAction(null);
     };
 
     const handleSync = useCallback(async () => {
@@ -391,6 +412,13 @@ export default function TripMonitorRow({ trip, isDark, accentColor, progressLabe
 
     const devices = detailTrip?.devices ?? [];
     const routePoints = detailTrip?.routePoints ?? [];
+    const isELockTrip = Boolean(
+        trip.isELock
+        || detailTrip?.isELock
+        || /e[\s_-]?lock/i.test(String(detailTrip?.tripType || trip.tripType || ''))
+    );
+    const lockStatus = String(detailTrip?.lockStatus || trip.lockStatus || '').toUpperCase();
+    const lockState = detailTrip?.lockState || trip.lockState || 'Unknown';
 
     return (
         <>
@@ -398,10 +426,10 @@ export default function TripMonitorRow({ trip, isDark, accentColor, progressLabe
                 <TouchableOpacity onPress={() => setExpanded(!expanded)} style={styles.row}>
                     <View style={styles.topRow}>
                         <Text style={[styles.tripCode, { color: accentColor }]}>{trip.tripCode}</Text>
-                        {trip.isELock && (
-                            <View style={[styles.lockBadge, { backgroundColor: trip.lockStatus === 'LOCKED' ? '#EDE9FE' : '#FEE2E2' }]}>
-                                <Text style={[styles.lockBadgeText, { color: trip.lockStatus === 'LOCKED' ? '#7C3AED' : '#DC2626' }]}>
-                                    {trip.lockStatus === 'LOCKED' ? '🔒' : '🔓'} {trip.lockState}
+                        {isELockTrip && (
+                            <View style={[styles.lockBadge, { backgroundColor: lockStatus === 'LOCKED' ? '#EDE9FE' : '#FEE2E2' }]}>
+                                <Text style={[styles.lockBadgeText, { color: lockStatus === 'LOCKED' ? '#7C3AED' : '#DC2626' }]}>
+                                    {lockStatus === 'LOCKED' ? '🔒' : '🔓'} {lockState}
                                 </Text>
                             </View>
                         )}
@@ -452,10 +480,10 @@ export default function TripMonitorRow({ trip, isDark, accentColor, progressLabe
                         {(detailTrip?.tripType || trip.tripType) && (
                             <DetailRow label="Trip Type" value={String(detailTrip?.tripType || trip.tripType)} isDark={isDark} />
                         )}
-                        {trip.isELock && (
+                        {isELockTrip && (
                             <DetailRow
                                 label="Lock"
-                                value={`${trip.lockState}${trip.lockReceivedAt ? ' · ' + trip.lockReceivedAt : ''}`}
+                                value={`${detailTrip?.lockState || trip.lockState}${detailTrip?.lockReceivedAt || trip.lockReceivedAt ? ' · ' + (detailTrip?.lockReceivedAt || trip.lockReceivedAt) : ''}`}
                                 isDark={isDark}
                             />
                         )}
@@ -465,23 +493,35 @@ export default function TripMonitorRow({ trip, isDark, accentColor, progressLabe
                             <View style={styles.devicesSection}>
                                 <Text style={styles.devicesTitle}>Devices</Text>
                                 {devices.map((device) => {
-                                    const devNo = device.deviceNumber;
+                                    const devNo = String(device.deviceNumber ?? device.deviceNo ?? '');
                                     const rawStatus = (device.status ?? '').toLowerCase();
                                     const isLocked = rawStatus === 'lock' || rawStatus === 'locked';
                                     const isUnknown = rawStatus === 'unknown' || rawStatus === '';
+                                    const isPending = rawStatus === 'pending';
+                                    const isUnlocked = !isLocked && !isUnknown && !isPending;
                                     const isBusy = devNo in lockCmdLoading;
+                                    if (!devNo) return null;
                                     return (
                                         <View key={devNo} style={styles.deviceRow}>
-                                            <View style={[styles.deviceDot, { backgroundColor: isLocked ? '#8B5CF6' : isUnknown ? '#FBBF24' : '#F87171' }]} />
+                                            <View style={[styles.deviceDot, { backgroundColor: isLocked ? '#8B5CF6' : isUnknown ? '#FBBF24' : isPending ? '#60A5FA' : '#F87171' }]} />
                                             <Text style={styles.deviceNo}>{devNo}</Text>
-                                            <Text style={styles.deviceStatus}>{isLocked ? 'Locked' : isUnknown ? 'Unknown' : 'Unlocked'}</Text>
-                                            {(isLocked || isUnknown) && (
+                                            <Text style={styles.deviceStatus}>{isLocked ? 'Locked' : isUnknown ? 'Unknown' : isPending ? 'Pending' : 'Unlocked'}</Text>
+                                            {isELockTrip && !isPending && (isLocked || isUnknown) && (
                                                 <TouchableOpacity
                                                     disabled={isBusy}
                                                     style={styles.unlockBtn}
                                                     onPress={() => handleLockUnlock(devNo, 'unlock')}
                                                 >
                                                     {isBusy ? <ActivityIndicator size="small" color="#DC2626" /> : <Text style={styles.unlockBtnText}>Unlock</Text>}
+                                                </TouchableOpacity>
+                                            )}
+                                            {isELockTrip && isUnlocked && (
+                                                <TouchableOpacity
+                                                    disabled={isBusy}
+                                                    style={styles.lockBtn}
+                                                    onPress={() => handleLockUnlock(devNo, 'lock')}
+                                                >
+                                                    {isBusy ? <ActivityIndicator size="small" color="#7C3AED" /> : <Text style={styles.lockBtnText}>Lock</Text>}
                                                 </TouchableOpacity>
                                             )}
                                         </View>
@@ -561,6 +601,16 @@ export default function TripMonitorRow({ trip, isDark, accentColor, progressLabe
                 onClose={() => setAdditionalDetailsOpen(false)}
                 isDark={isDark}
             />
+            <VerifyTripOtpModal
+                visible={Boolean(otpAction)}
+                onClose={() => setOtpAction(null)}
+                onVerified={handleOtpVerified}
+                tripId={otpAction?.tripId}
+                accountId={Number(accountId)}
+                actionLabel={otpAction?.cmd === 'lock' ? 'Lock' : 'Unlock'}
+                isDark={isDark}
+                accentColor={accentColor}
+            />
         </>
     );
 }
@@ -623,6 +673,8 @@ const styles = StyleSheet.create({
     deviceStatus: { fontSize: 10, color: '#9CA3AF', fontWeight: '700' },
     unlockBtn: { backgroundColor: '#FEE2E2', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 5 },
     unlockBtnText: { fontSize: 11, fontWeight: '700', color: '#DC2626' },
+    lockBtn: { backgroundColor: '#EDE9FE', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 5 },
+    lockBtnText: { fontSize: 11, fontWeight: '700', color: '#7C3AED' },
 
     actionsRow: { flexDirection: 'row', gap: 8, marginTop: 10, flexWrap: 'wrap' },
     cancelBtn: { backgroundColor: '#FEF2F2', borderWidth: 1, borderColor: '#FECACA', borderRadius: 10, paddingHorizontal: 10, paddingVertical: 6 },

@@ -178,6 +178,15 @@ export const sendLockUnlockCommand = async (deviceNo, command) => {
     }
 };
 
+export const verifyTripOtp = async (payload) => {
+    try {
+        const res = await tmsApi.post('/api/common/verify-trip-otp', payload);
+        return res?.data || {};
+    } catch (error) {
+        return buildErrorResponse(error, 'OTP verification failed');
+    }
+};
+
 export const postManualTripStatus = async (payload) => {
     try {
         const res = await tmsApi.post('/api/trip/manual-status', payload);

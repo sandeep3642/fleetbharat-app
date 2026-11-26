@@ -278,7 +278,7 @@ export default function TripDashboardScreen({ navigation }) {
                                                 isDark={isDark}
                                                 accentColor={Colors.primary}
                                                 progressLabel="Progress"
-                                                accountId={accountId}
+                                                accountId={selectedAccount || accountId}
                                                 onRefresh={() => fetchDashboard(true)}
                                             />
                                         ))
