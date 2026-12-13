@@ -15,6 +15,7 @@ import RunReportScreen from '../screens/RunReportScreen';
 import MovementReportScreen from '../screens/Movementreportscreen';
 import ReportsMenuScreen from '../screens/Reportsmenuscreen';
 import TripReportScreen from '../screens/Tripreportscreen';
+import DeviceDashboardScreen from '../screens/DeviceDashboardScreen';
 
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
@@ -59,6 +60,11 @@ function MainTabs() {
         name="Trips"
         component={TripDashboardScreen}
         options={{ tabBarIcon: ({ focused }) => <TabIcon icon="📍" focused={focused} /> }}
+      />
+      <Tab.Screen
+        name="Devices"
+        component={DeviceDashboardScreen}
+        options={{ tabBarIcon: ({ focused }) => <TabIcon icon="🔒" focused={focused} /> }}
       />
       {/* ✅ ADD THIS TAB */}
       <Tab.Screen

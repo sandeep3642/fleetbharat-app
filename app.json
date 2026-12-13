@@ -14,6 +14,16 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.appfleetbharat.app",
+      "infoPlist": {
+        "NSAppTransportSecurity": {
+          "NSExceptionDomains": {
+            "fleetbharat.com": {
+              "NSIncludesSubdomains": false,
+              "NSExceptionAllowsInsecureHTTPLoads": true
+            }
+          }
+        }
+      },
       "config": {
         "googleMapsApiKey": "AIzaSyDL9J82iDhcUWdQiuIvBYa0t5asrtz3Swk"
       }
@@ -31,7 +41,8 @@
       }
     },
     "plugins": [
-      "@react-native-community/datetimepicker"
+      "@react-native-community/datetimepicker",
+      "./plugins/withFleetBharatHttp"
     ]
   }
 }

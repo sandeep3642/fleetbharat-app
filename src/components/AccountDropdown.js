@@ -12,16 +12,22 @@ export default function AccountDropdown({
     isDark = false
 }) {
     const [open, setOpen] = React.useState(false);
+    const [pickerValue, setPickerValue] = React.useState(value);
+
+    React.useEffect(() => {
+        setPickerValue(value);
+    }, [value]);
 
     return (
         <View style={styles.container}>
             <Text style={[styles.label, isDark && styles.labelDark]}>Select Account</Text>
             <DropDownPicker
                 open={open}
-                value={value}
+                value={pickerValue}
                 items={items}
                 setOpen={setOpen}
-                setValue={onChangeValue}
+                setValue={setPickerValue}
+                onChangeValue={onChangeValue}
                 disabled={loading || items.length === 0}
                 style={[styles.picker, isDark && styles.pickerDark]}
                 textStyle={[styles.text, isDark && styles.textDark]}
